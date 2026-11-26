@@ -1,0 +1,36 @@
+name: Public distribution content guard
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reject-source-and-internal-files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out public distribution repository
+        uses: actions/checkout@v4
+      - name: Enforce strict tracked-file allowlist
+        shell: bash
+        run: |
+          set -euo pipefail
+          violation=0
+          while IFS= read -r -d '' file; do
+            case "$file" in
+              README.md|CHANGELOG.md|SECURITY.md|LICENSE|SHA256SUMS.txt|.github/workflows/distribution-guard.yml)
+                ;;
+              *)
+                echo "::error file=$file::Unexpected file in the public distribution repository. No source, blueprints, configs, installers, or builds belong in Git history."
+                violation=1
+                ;;
+            esac
+          done < <(git ls-files -z)
+          if (( violation )); then
+            exit 1
+          fi
+          echo "Tracked files are confined to the approved public documentation allowlist."
